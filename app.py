@@ -204,104 +204,98 @@ def team_analytics():
     user_pick = int(data.get('user_pick'))
     num_teams = int(data.get('num_teams'))
     num_rounds = int(data.get('num_rounds'))
-    
-    # Get the user's team from the draft simulation
     scoring = clean_scoring(data.get('scoring'))
+
+    raw_df = pd.read_csv(PLAYER_DATA_FILE)
+
+    # The page sends the roster it is showing, so the charts match it even if the settings changed since
+    sent = data.get('team')
+    if isinstance(sent, list) and sent and all(isinstance(n, str) for n in sent) \
+            and set(sent) <= set(raw_df['PLAYER_NAME']):
+        return jsonify(analytics_payload(raw_df, sent, min_gp))
+
+    # Otherwise simulate the draft again to find the user's team
     global_ranked = fetch_and_rank_players(categories, invert, min_gp, punt_categories=None, scoring=scoring).reset_index(drop=True)
     user_ranked = fetch_and_rank_players(categories, invert, min_gp, punt_categories=punt, scoring=scoring).reset_index(drop=True)
-    
-    # Load raw player data
-    raw_df = pd.read_csv(PLAYER_DATA_FILE)
-    columns_needed = ['PLAYER_NAME', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FGM', 'FGA', 'FTM', 'FTA', 'FG3M', 'TOV']
-    if 'PLAYER_ID' in raw_df.columns:
-        columns_needed = ['PLAYER_NAME', 'PLAYER_ID'] + columns_needed[1:]
-    raw_df = raw_df[[col for col in columns_needed if col in raw_df.columns]]
-    
-    # Simulate draft to get user's team
+
     draft_order = []
     for rnd in range(num_rounds):
         order = list(range(num_teams))
         draft_order += order if rnd % 2 == 0 else order[::-1]
-    
-    team_rosters = {i: [] for i in range(num_teams)}
+
+    user_names = []
     drafted_players = set()
-    
     for pick_num in range(num_rounds * num_teams):
         team_idx = draft_order[pick_num]
-        if team_idx == user_pick - 1:
-            available_user = user_ranked[~user_ranked['PLAYER_NAME'].isin(drafted_players)]
-            if available_user.empty:
-                continue
-            player = available_user.iloc[0]
-        else:
-            available_global = global_ranked[~global_ranked['PLAYER_NAME'].isin(drafted_players)]
-            if available_global.empty:
-                continue
-            player = available_global.iloc[0]
-        player_name = player['PLAYER_NAME']
+        ranked = user_ranked if team_idx == user_pick - 1 else global_ranked
+        available = ranked[~ranked['PLAYER_NAME'].isin(drafted_players)]
+        if available.empty:
+            continue
+        player_name = available.iloc[0]['PLAYER_NAME']
         drafted_players.add(player_name)
-        
-        raw_stats = raw_df[raw_df['PLAYER_NAME'] == player_name].to_dict(orient='records')[0]
-        player_id = raw_stats.get('PLAYER_ID', 0)
-        
-        score_row = user_ranked[user_ranked['PLAYER_NAME'] == player_name]
-        if not score_row.empty:
-            user_score = score_row.iloc[0]['ADJUSTED_Z']
-        else:
-            user_score = player['ADJUSTED_Z']
-        
-        team_rosters[team_idx].append({
-            'name': player_name,
-            'player_id': player_id,
-            'adjusted_z': round(user_score, 2),
-            'gp': int(player['GP']),
-            'stats': {k: round(v, 1) for k, v in raw_stats.items() if k not in ['PLAYER_NAME', 'PLAYER_ID']}
-        })
-    
-    user_team = team_rosters[user_pick - 1]
-    
-    # Calculate league averages for each stat category
-    league_averages = {}
-    stat_categories = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV']
-    
-    for category in stat_categories:
-        if category in raw_df.columns:
-            league_averages[category] = round(raw_df[category].mean(), 2)
-    
-    # Calculate FG% and FT% averages
-    if 'FGM' in raw_df.columns and 'FGA' in raw_df.columns:
-        league_averages['FG_PCT'] = round((raw_df['FGM'].sum() / raw_df['FGA'].sum()) * 100, 1)
-    if 'FTM' in raw_df.columns and 'FTA' in raw_df.columns:
-        league_averages['FT_PCT'] = round((raw_df['FTM'].sum() / raw_df['FTA'].sum()) * 100, 1)
-    
-    # Prepare team data for charts
+        if team_idx == user_pick - 1:
+            user_names.append(player_name)
+
+    return jsonify(analytics_payload(raw_df, user_names, min_gp))
+
+
+ANALYTICS_COUNTING = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV']
+
+
+def analytics_payload(raw_df, user_names, min_gp):
+    """Your team next to the average player in the draft pool (players with at least min_gp games).
+
+    Raw averages feed the side-by-side chart and the tooltips. The strength chart uses the same
+    per-category z-scores as the draft ranking (FG% and FT% scored by impact, turnovers flipped),
+    averaged over the roster, so every category sits on one scale.
+    """
+    pool = raw_df[raw_df['GP'] >= min_gp] if 'GP' in raw_df.columns else raw_df
+    team = raw_df[raw_df['PLAYER_NAME'].isin(user_names)].drop_duplicates('PLAYER_NAME')
+    team = team.set_index('PLAYER_NAME').loc[[n for n in user_names if n in set(team['PLAYER_NAME'])]].reset_index()
+
+    def pct(frame, made, att):
+        total = frame[att].sum()
+        return round(float(frame[made].sum() / total * 100), 1) if total > 0 else 0.0
+
+    league_averages = {c: round(float(pool[c].mean()), 2) for c in ANALYTICS_COUNTING}
+    league_averages['FG_PCT'] = pct(pool, 'FGM', 'FGA')
+    league_averages['FT_PCT'] = pct(pool, 'FTM', 'FTA')
+
+    team_averages = {c: round(float(team[c].mean()), 2) if len(team) else 0.0 for c in ANALYTICS_COUNTING}
+    team_averages['FG_PCT'] = pct(team, 'FGM', 'FGA')
+    team_averages['FT_PCT'] = pct(team, 'FTM', 'FTA')
+
+    # per-category z-scores, scored the same way as fetch_and_rank_players
+    def z(series_pool, series_team):
+        std = series_pool.std()
+        if not std or len(series_team) == 0:
+            return 0.0
+        return float(((series_team - series_pool.mean()) / std).mean())
+
+    category_z = {c: z(pool[c], team[c]) for c in ANALYTICS_COUNTING}
+    category_z['TOV'] = -category_z['TOV']
+    for key, made, att in (('FG_PCT', 'FGM', 'FGA'), ('FT_PCT', 'FTM', 'FTA')):
+        rate = pool[made].sum() / pool[att].sum()
+        category_z[key] = z(pool[made] - rate * pool[att], team[made] - rate * team[att])
+    category_z = {k: round(v, 2) for k, v in category_z.items()}
+
     team_data = []
-    for player in user_team:
-        player_stats = player['stats']
-        player_data = {
-            'name': player['name'],
-            'player_id': player['player_id'],
-            'stats': {}
-        }
-        
-        # Add raw stats
-        for category in stat_categories:
-            if category in player_stats:
-                player_data['stats'][category] = player_stats[category]
-        
-        # Add percentage stats
-        if 'FGM' in player_stats and 'FGA' in player_stats and player_stats['FGA'] > 0:
-            player_data['stats']['FG_PCT'] = round((player_stats['FGM'] / player_stats['FGA']) * 100, 1)
-        if 'FTM' in player_stats and 'FTA' in player_stats and player_stats['FTA'] > 0:
-            player_data['stats']['FT_PCT'] = round((player_stats['FTM'] / player_stats['FTA']) * 100, 1)
-        
-        team_data.append(player_data)
-    
-    return jsonify({
+    for row in team.to_dict(orient='records'):
+        stats = {c: round(float(row[c]), 1) for c in ANALYTICS_COUNTING}
+        if row['FGA'] > 0:
+            stats['FG_PCT'] = round(float(row['FGM'] / row['FGA'] * 100), 1)
+        if row['FTA'] > 0:
+            stats['FT_PCT'] = round(float(row['FTM'] / row['FTA'] * 100), 1)
+        team_data.append({'name': row['PLAYER_NAME'], 'player_id': int(row.get('PLAYER_ID', 0) or 0), 'stats': stats})
+
+    return {
         'team_data': team_data,
+        'team_averages': team_averages,
         'league_averages': league_averages,
-        'stat_categories': stat_categories + ['FG_PCT', 'FT_PCT']
-    })
+        'category_z': category_z,
+        'pool_size': int(len(pool)),
+        'stat_categories': ANALYTICS_COUNTING + ['FG_PCT', 'FT_PCT']
+    }
 
 @app.route('/season/stats')
 def season_stats_route():

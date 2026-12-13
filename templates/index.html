@@ -51,6 +51,9 @@
 
     html { -webkit-text-size-adjust: 100%; }
 
+    /* the hidden attribute always hides, even on elements whose class sets display (.charts, .analytics-actions) */
+    [hidden] { display: none !important; }
+
     body {
       min-height: 100dvh;
       background: var(--bg);
@@ -746,6 +749,53 @@
       height: 21rem;
       padding-top: 1rem;
       border-top: 1px solid var(--line-strong);
+    }
+
+    /* while the comparison loads, keep the space and shimmer instead of showing empty axes */
+    .chart__box.is-loading {
+      border-radius: var(--r-sm);
+      background: linear-gradient(90deg, var(--surface), var(--surface-2), var(--surface));
+      background-size: 200% 100%;
+      animation: shimmer 1.4s linear infinite;
+    }
+
+    .chart__box.is-loading canvas { visibility: hidden; }
+
+    .analytics-summary {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1px;
+      margin-top: 2rem;
+      background: var(--line);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      overflow: hidden;
+    }
+
+    .analytics-summary div {
+      padding: 0.875rem 1rem;
+      background: var(--surface);
+    }
+
+    .analytics-summary dt {
+      color: var(--muted);
+      font-size: 0.8125rem;
+    }
+
+    .analytics-summary dd {
+      margin-top: 0.25rem;
+      font-weight: 600;
+    }
+
+    .analytics-summary small {
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-weight: 400;
+    }
+
+    @media (max-width: 40rem) {
+      .analytics-summary { grid-template-columns: minmax(0, 1fr); }
+      .chart__box { height: 18rem; }
     }
 
     /* ─── Player dialog ─── */
@@ -1652,16 +1702,18 @@
         <p class="form-error" id="analytics-error" role="alert" hidden></p>
       </div>
 
+      <dl class="analytics-summary" id="analytics-summary" hidden></dl>
+
       <div class="charts" id="analytics-content" hidden>
         <div class="chart">
           <h3>Team vs league average</h3>
-          <p class="hint">Raw per-player averages. Percentages are on a 0 to 100 scale, so they dominate the axis.</p>
-          <div class="chart__box"><canvas id="teamComparisonChart"></canvas></div>
+          <p class="hint">Each category is scaled so the league average is the same height, which keeps steals and blocks as readable as points. The numbers on the bars are the real per-game averages.</p>
+          <div class="chart__box"><canvas id="teamComparisonChart" role="img" aria-label="Your team compared with the league average"></canvas></div>
         </div>
         <div class="chart">
-          <h3>Difference from league average</h3>
-          <p class="hint">Positive is better. Turnovers are flipped because fewer is better.</p>
-          <div class="chart__box"><canvas id="categoryBreakdownChart"></canvas></div>
+          <h3>Category strength</h3>
+          <p class="hint">The same per-category z-scores the draft ranking uses, averaged over your roster, so every category is on one scale. Positive is better. Turnovers are flipped because fewer is better, and FG% and FT% count shooting volume as well as accuracy.</p>
+          <div class="chart__box"><canvas id="categoryBreakdownChart" role="img" aria-label="Your team's strength in each category"></canvas></div>
         </div>
       </div>
     </section>
@@ -1797,6 +1849,7 @@
     const COLORS = {
       accent: '#D4FF3A',
       neutral: '#3A3D46',
+      league: '#5C606B',
       bad: '#FF6B5B',
       ink: '#F3F2ED',
       muted: '#9B9DA6',
@@ -2104,9 +2157,9 @@
       ).join('');
     }
 
-    function requestBody() {
+    function requestBody(extra) {
       const s = readSettings();
-      return JSON.stringify({
+      return JSON.stringify(Object.assign({
         categories: CATEGORIES,
         invert: ['TOV'],
         punt: s.punt,
@@ -2115,7 +2168,7 @@
         num_teams: s.numTeams,
         num_rounds: s.numRounds,
         scoring: scoring
-      });
+      }, extra));
     }
 
     function showError(el, message) {
@@ -2145,11 +2198,11 @@
       simulateDraft();
     });
 
-    async function postJSON(url) {
+    async function postJSON(url, extra) {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: requestBody()
+        body: requestBody(extra)
       });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       return res.json();
@@ -2822,6 +2875,7 @@
         observeRows(poolBody);
 
         hasTeam = state.team.length > 0;
+        resetAnalytics();
         state.draftScoring = scoring;
         updateDraftStale();
         switchTab('your-team');
@@ -2842,45 +2896,6 @@
         button.textContent = 'Simulate draft';
         button.disabled = false;
       }
-    }
-
-    /* ─── Analytics ─── */
-    function updateAnalyticsAvailability() {
-      $('analytics-controls').hidden = !hasTeam;
-      $('analytics-placeholder').hidden = hasTeam;
-      if (!hasTeam) $('analytics-content').hidden = true;
-    }
-
-    $('analytics-btn').addEventListener('click', async () => {
-      const button = $('analytics-btn');
-      const errorEl = $('analytics-error');
-      showError(errorEl, '');
-      button.textContent = 'Loading...';
-      button.disabled = true;
-
-      try {
-        const data = await postJSON('/team_analytics');
-        $('analytics-content').hidden = false;
-        createTeamComparisonChart(data);
-        createCategoryBreakdownChart(data);
-      } catch (err) {
-        console.error(err);
-        showError(errorEl, 'Could not load analytics. Try again.');
-      } finally {
-        button.textContent = 'Compare with league';
-        button.disabled = false;
-      }
-    });
-
-    function calculateTeamAverages(teamData, categories) {
-      const averages = {};
-      categories.forEach(category => {
-        const values = teamData
-          .map(player => player.stats[category])
-          .filter(val => val !== undefined && val !== null);
-        averages[category] = values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0;
-      });
-      return averages;
     }
 
     function chartDefaults() {
@@ -2905,12 +2920,175 @@
       };
     }
 
+    /* ─── Analytics ─── */
+    // the drafted team the charts on screen describe; a new draft makes them stale
+    const analytics = { team: null, loading: false };
+    const CATEGORY_NAMES = {
+      PTS: 'Points', REB: 'Rebounds', AST: 'Assists', STL: 'Steals', BLK: 'Blocks',
+      FG3M: '3-pointers', TOV: 'Turnovers', FG_PCT: 'FG%', FT_PCT: 'FT%'
+    };
+
+    function teamKey() {
+      return state.team.map(p => p.name).join('|');
+    }
+
+    function puntedCategories() {
+      return new Set((state.settings && state.settings.punt) || []);
+    }
+
+    function setChartsLoading(on) {
+      document.querySelectorAll('#analytics-content .chart__box').forEach(box => box.classList.toggle('is-loading', on));
+    }
+
+    function resetAnalytics() {
+      analytics.team = null;
+      if (teamComparisonChart) teamComparisonChart.destroy();
+      if (categoryBreakdownChart) categoryBreakdownChart.destroy();
+      teamComparisonChart = null;
+      categoryBreakdownChart = null;
+      $('analytics-content').hidden = true;
+      $('analytics-summary').hidden = true;
+      $('analytics-btn').hidden = false;
+      showError($('analytics-error'), '');
+    }
+
+    // opening the tab loads the comparison for the current team; the button is only needed to retry
+    function updateAnalyticsAvailability() {
+      $('analytics-controls').hidden = !hasTeam;
+      $('analytics-placeholder').hidden = hasTeam;
+      if (!hasTeam) {
+        resetAnalytics();
+        return;
+      }
+      if (analytics.team !== teamKey()) loadAnalytics();
+    }
+
+    async function loadAnalytics() {
+      if (analytics.loading) return;
+      const key = teamKey();
+      const button = $('analytics-btn');
+      const errorEl = $('analytics-error');
+      analytics.loading = true;
+      showError(errorEl, '');
+      button.textContent = 'Loading...';
+      button.disabled = true;
+      $('analytics-content').hidden = false;
+      setChartsLoading(true);
+
+      try {
+        const data = await postJSON('/team_analytics', {
+          team: state.team.map(p => p.name),
+          punt: (state.settings && state.settings.punt) || []
+        });
+        if (key !== teamKey()) return; // a new draft finished while this was loading
+        analytics.team = key;
+        setChartsLoading(false);
+        renderAnalyticsSummary(data);
+        createTeamComparisonChart(data);
+        createCategoryBreakdownChart(data);
+        button.hidden = true;
+      } catch (err) {
+        console.error(err);
+        if (key !== teamKey()) return;
+        $('analytics-content').hidden = true;
+        showError(errorEl, 'Could not load analytics. Try again.');
+      } finally {
+        analytics.loading = false;
+        setChartsLoading(false);
+        button.textContent = 'Compare with league';
+        button.disabled = false;
+      }
+    }
+
+    $('analytics-btn').addEventListener('click', loadAnalytics);
+
+    // fallback for an older server that sends only per-player stats
+    function calculateTeamAverages(teamData, categories) {
+      const averages = {};
+      categories.forEach(category => {
+        const values = teamData
+          .map(player => player.stats[category])
+          .filter(val => val !== undefined && val !== null);
+        averages[category] = values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0;
+      });
+      return averages;
+    }
+
+    function teamAveragesOf(data) {
+      return data.team_averages || calculateTeamAverages(data.team_data, data.stat_categories);
+    }
+
+    function fmtCategory(cat, value) {
+      if (value === undefined || value === null || isNaN(value)) return '-';
+      return cat === 'FG_PCT' || cat === 'FT_PCT' ? value.toFixed(1) + '%' : value.toFixed(1);
+    }
+
+    function fmtZ(z) {
+      return (z > 0 ? '+' : z < 0 ? '−' : '') + Math.abs(z).toFixed(1);
+    }
+
+    function categoryLabel(cat, punted) {
+      return punted.has(cat) ? `${label(cat)} (punt)` : label(cat);
+    }
+
+    // strongest and weakest categories, leaving out the ones the draft punted
+    function renderAnalyticsSummary(data) {
+      const z = data.category_z;
+      const el = $('analytics-summary');
+      if (!z) {
+        el.hidden = true;
+        return;
+      }
+      const punted = puntedCategories();
+      const ranked = data.stat_categories
+        .filter(cat => !punted.has(cat) && typeof z[cat] === 'number')
+        .sort((a, b) => z[b] - z[a]);
+      const item = cat => `${CATEGORY_NAMES[cat] || label(cat)} <small>${fmtZ(z[cat])}</small>`;
+      const strong = ranked.filter(cat => z[cat] > 0).slice(0, 3);
+      const weak = ranked.slice().reverse().filter(cat => z[cat] < 0.25).slice(0, 2);
+      const puntNote = punted.size
+        ? ` <small>Punted: ${[...punted].map(cat => CATEGORY_NAMES[cat] || label(cat)).join(', ')}</small>`
+        : '';
+      el.innerHTML = `
+        <div><dt>Strongest categories</dt><dd>${strong.length ? strong.map(item).join(', ') : 'None above average'}</dd></div>
+        <div><dt>Weakest categories</dt><dd>${weak.length ? weak.map(item).join(', ') : 'None below average'}${puntNote}</dd></div>`;
+      el.hidden = false;
+    }
+
+    // writes each bar's value next to it; skipped when the bars are too thin to hold a label
+    const barValueLabels = {
+      id: 'barValueLabels',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = "500 11px 'Geist Mono', ui-monospace, monospace";
+        ctx.textAlign = 'center';
+        chart.data.datasets.forEach((dataset, i) => {
+          const meta = chart.getDatasetMeta(i);
+          if (!dataset.valueLabels || !chart.isDatasetVisible(i)) return;
+          meta.data.forEach((bar, j) => {
+            const { x, y, base, width } = bar.getProps(['x', 'y', 'base', 'width'], true);
+            if (!(width >= 24) || dataset.valueLabels[j] === '') return;
+            const below = y > base;
+            ctx.textBaseline = below ? 'top' : 'bottom';
+            ctx.fillStyle = dataset.labelColor || COLORS.muted;
+            ctx.fillText(dataset.valueLabels[j], x, below ? y + 4 : y - 4);
+          });
+        });
+        ctx.restore();
+      }
+    };
+
+    // Counting stats (under 1 steal a game) and percentages (near 80) cannot share one raw axis, so every
+    // category is scaled to the league average = 100 and the bars carry the real numbers.
     function createTeamComparisonChart(data) {
       chartDefaults();
       if (teamComparisonChart) teamComparisonChart.destroy();
 
       const categories = data.stat_categories;
-      const teamAverages = calculateTeamAverages(data.team_data, categories);
+      const team = teamAveragesOf(data);
+      const league = data.league_averages;
+      const index = categories.map(cat => (league[cat] ? (team[cat] || 0) / league[cat] * 100 : 0));
 
       teamComparisonChart = new Chart($('teamComparisonChart').getContext('2d'), {
         type: 'bar',
@@ -2919,14 +3097,17 @@
           datasets: [
             {
               label: 'Your team',
-              data: categories.map(c => teamAverages[c] || 0),
+              data: index,
+              valueLabels: categories.map(cat => fmtCategory(cat, team[cat])),
+              labelColor: COLORS.ink,
               backgroundColor: COLORS.accent,
               borderRadius: 3
             },
             {
               label: 'League average',
-              data: categories.map(c => data.league_averages[c] || 0),
-              backgroundColor: COLORS.neutral,
+              data: categories.map(() => 100),
+              valueLabels: categories.map(cat => fmtCategory(cat, league[cat])),
+              backgroundColor: COLORS.league,
               borderRadius: 3
             }
           ]
@@ -2934,12 +3115,30 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: { padding: { top: 18 } },
           plugins: {
-            legend: { position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12, color: COLORS.ink } }
+            legend: { position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12, color: COLORS.ink } },
+            tooltip: {
+              callbacks: {
+                title: items => CATEGORY_NAMES[categories[items[0].dataIndex]] || items[0].label,
+                label: item => {
+                  const cat = categories[item.dataIndex];
+                  const value = item.datasetIndex === 0 ? team[cat] : league[cat];
+                  return `${item.dataset.label}: ${fmtCategory(cat, value)}`;
+                },
+                footer: items => {
+                  const ratio = index[items[0].dataIndex] / 100;
+                  return ratio ? `${ratio.toFixed(2)}x the league average` : '';
+                }
+              }
+            }
           },
-          scales: axisOptions({ beginAtZero: true })
-        }
+          scales: axisOptions({ display: false, beginAtZero: true, grace: '8%' })
+        },
+        plugins: [barValueLabels]
       });
+      $('teamComparisonChart').setAttribute('aria-label', 'Your team compared with the league average. ' +
+        categories.map(cat => `${CATEGORY_NAMES[cat] || label(cat)} ${fmtCategory(cat, team[cat])} against ${fmtCategory(cat, league[cat])}`).join('; ') + '.');
     }
 
     function createCategoryBreakdownChart(data) {
@@ -2947,33 +3146,50 @@
       if (categoryBreakdownChart) categoryBreakdownChart.destroy();
 
       const categories = data.stat_categories;
-      const teamAverages = calculateTeamAverages(data.team_data, categories);
-
-      const differences = categories.map(cat => {
-        const league = data.league_averages[cat] || 0;
-        if (league === 0) return 0;
-        const diff = ((teamAverages[cat] || 0) - league) / league * 100;
-        return cat === 'TOV' ? -diff : diff;
-      });
+      const team = teamAveragesOf(data);
+      const league = data.league_averages;
+      const punted = puntedCategories();
+      const z = categories.map(cat => (data.category_z ? data.category_z[cat] || 0 : 0));
 
       categoryBreakdownChart = new Chart($('categoryBreakdownChart').getContext('2d'), {
         type: 'bar',
         data: {
-          labels: categories.map(label),
+          labels: categories.map(cat => categoryLabel(cat, punted)),
           datasets: [{
-            label: 'Difference from league (%)',
-            data: differences,
-            backgroundColor: differences.map(v => (v >= 0 ? COLORS.accent : COLORS.bad)),
+            label: 'Category z-score',
+            data: z,
+            valueLabels: z.map(fmtZ),
+            backgroundColor: categories.map((cat, i) => (punted.has(cat) ? COLORS.league : z[i] >= 0 ? COLORS.accent : COLORS.bad)),
             borderRadius: 3
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: axisOptions({ ticks: { color: COLORS.muted, callback: v => v + '%' } })
-        }
+          layout: { padding: { top: 18, bottom: 4 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: items => CATEGORY_NAMES[categories[items[0].dataIndex]] || items[0].label,
+                label: item => `z-score ${fmtZ(item.parsed.y)}`,
+                afterLabel: item => {
+                  const cat = categories[item.dataIndex];
+                  return `Your team ${fmtCategory(cat, team[cat])}, league ${fmtCategory(cat, league[cat])}`;
+                }
+              }
+            }
+          },
+          scales: axisOptions({
+            grace: '10%',
+            grid: { color: ctx => (ctx.tick.value === 0 ? COLORS.muted : COLORS.grid) },
+            ticks: { color: COLORS.muted, callback: v => fmtZ(v) }
+          })
+        },
+        plugins: [barValueLabels]
       });
+      $('categoryBreakdownChart').setAttribute('aria-label', 'Category strength. ' +
+        categories.map((cat, i) => `${CATEGORY_NAMES[cat] || label(cat)} ${fmtZ(z[i])}`).join('; ') + '.');
     }
 
     /* ─── Season tracker ─── */
