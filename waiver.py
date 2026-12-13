@@ -50,7 +50,7 @@ def _parse_gamelog(data):
     seasons = [s for s in data.get('seasonTypes', []) if 'Regular Season' in s.get('displayName', '')]
     if not seasons:
         return []
-    dates = {key: (event.get('gameDate') or '') for key, event in (data.get('events') or {}).items()}
+    meta = data.get('events') or {}
     games = []
     for category in seasons[0].get('categories', []):
         for event in category.get('events', []):
@@ -63,8 +63,12 @@ def _parse_gamelog(data):
                     continue
                 fgm, fga = (float(x) for x in str(stats[1]).split('-'))
                 ftm, fta = (float(x) for x in str(stats[5]).split('-'))
+                info = meta.get(event.get('eventId')) or {}
+                opponent = (info.get('opponent') or {}).get('abbreviation') or ''
                 games.append({
-                    'date': dates.get(event.get('eventId'), ''),
+                    'date': info.get('gameDate') or '',
+                    'opp': f"{info.get('atVs') or ''} {opponent}".strip(),
+                    'result': info.get('gameResult') or '',
                     'MIN': minutes,
                     'FGM': fgm, 'FGA': fga,
                     'FG3M': _made(stats[3]),
@@ -97,6 +101,11 @@ def _fetch_games(espn_id, max_age=LOG_CACHE_SECONDS):
             if attempt == 1:
                 return cached[1] if cached else None
     return None
+
+
+def player_games(espn_id):
+    """A player's games this season, oldest first, or None when ESPN cannot be reached."""
+    return _fetch_games(espn_id)
 
 
 def _averages(games):

@@ -329,6 +329,25 @@ def season_waiver_route():
         return jsonify({'error': 'Could not load waiver wire help.'}), 502
     return jsonify(data)
 
+@app.route('/season/gamelog/<espn_id>')
+def season_gamelog_route(espn_id):
+    """One player's games this season, oldest first, with fantasy points per game (for the form chart)."""
+    if not espn_id.isdigit():
+        return jsonify({'error': 'invalid player'}), 400
+    games = waiver.player_games(espn_id)
+    if games is None:
+        return jsonify({'error': 'Could not load the game log.'}), 502
+    return jsonify({'games': [{
+        'date': g['date'],
+        'opp': g['opp'],
+        'result': g['result'],
+        'min': g['MIN'],
+        'pts': g['PTS'],
+        'reb': g['REB'],
+        'ast': g['AST'],
+        'fp': round(fantasy_points(g), 1),
+    } for g in games]})
+
 if __name__ == '__main__':
     app.run(debug=True)
     

@@ -1299,6 +1299,158 @@
       cursor: default;
     }
 
+    /* ─── Recent form and consistency ─── */
+    .pd__form {
+      margin-top: 2rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--line-strong);
+    }
+
+    .pd__form[hidden] { display: none; }
+
+    .pd__form-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
+    }
+
+    .pd__form-head h4 {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 800;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .pd__metrics { margin-left: auto; }
+
+    .form-tag {
+      padding: 0.1rem 0.5rem;
+      border: 1px solid var(--line-strong);
+      border-radius: 4px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .form-tag[hidden] { display: none; }
+
+    .form-tag--hot {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .form-tag--steady {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .pd__form .hint { margin: 0.75rem 0 0; }
+
+    .pd__form-chart {
+      position: relative;
+      height: 13rem;
+      margin-top: 1rem;
+    }
+
+    .pd__form-chart[hidden] { display: none; }
+
+    .cons { margin-top: 1.75rem; }
+    .cons:empty { display: none; }
+
+    /* while a player's games load, keep the space so the pop-up does not jump */
+    .pd__form-chart.is-loading {
+      border-radius: var(--r-sm);
+      background: linear-gradient(90deg, var(--surface), var(--surface-2), var(--surface));
+      background-size: 200% 100%;
+      animation: shimmer 1.4s linear infinite;
+    }
+
+    .pd__form-chart.is-loading canvas { visibility: hidden; }
+    .cons.is-loading { display: block; min-height: 11.5rem; }
+
+    .cons__head {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-weight: 600;
+    }
+
+    .cons__bar {
+      position: relative;
+      height: 12px;
+      margin-top: 0.875rem;
+      background: var(--surface-2);
+      border-radius: 6px;
+    }
+
+    .cons__range {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--accent);
+      border-radius: 6px;
+      opacity: 0.85;
+    }
+
+    .cons__avg {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 3px;
+      margin-left: -1.5px;
+      background: var(--ink);
+      border-radius: 2px;
+    }
+
+    .cons__scale {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 0.4rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+    }
+
+    .cons__stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      margin-top: 1rem;
+      background: var(--line);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      overflow: hidden;
+    }
+
+    .cons__stats div {
+      padding: 0.6rem 0.875rem;
+      background: var(--surface);
+    }
+
+    .cons__stats dt {
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .cons__stats dd {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 500;
+    }
+
+    @media (max-width: 40rem) {
+      .pd__metrics { margin-left: 0; }
+      .pd__metrics .seg__btn { padding: 0.35rem 0.6rem; font-size: 0.875rem; }
+      .cons__stats { grid-template-columns: repeat(2, 1fr); }
+      .pd__form-chart { height: 11rem; }
+    }
+
     /* ─── Responsive ─── */
     @media (max-width: 58rem) {
       .hero { grid-template-columns: minmax(0, 1fr); }
@@ -1612,7 +1764,23 @@
             <p class="pd__injury" id="pd-injury" hidden></p>
           </div>
         </div>
-        <p class="hint pd__legend">The number on the right is the player's rank in that stat among all ranked players (1 is the best). The bar fills by percentile, so a full bar means he beats nearly everyone.</p>
+        <section class="pd__form" id="pd-form" aria-labelledby="pd-form-title" hidden>
+          <div class="pd__form-head">
+            <h4 id="pd-form-title">Recent form</h4>
+            <span class="form-tag" id="pd-form-tag" hidden></span>
+            <div class="seg pd__metrics" id="pd-form-metrics" role="group" aria-label="Stat shown in the chart">
+              <button type="button" class="seg__btn" data-form-metric="FP" aria-pressed="false" title="ESPN points scoring">Fantasy pts</button>
+              <button type="button" class="seg__btn" data-form-metric="PTS" aria-pressed="false">Points</button>
+              <button type="button" class="seg__btn" data-form-metric="REB" aria-pressed="false">Rebounds</button>
+              <button type="button" class="seg__btn" data-form-metric="AST" aria-pressed="false">Assists</button>
+            </div>
+          </div>
+          <p class="hint" id="pd-form-note"></p>
+          <div class="pd__form-chart" id="pd-form-chart"><canvas id="pd-form-canvas"></canvas></div>
+          <div class="cons" id="pd-consistency"></div>
+        </section>
+
+        <p class="hint pd__legend">The number on the right is the player's rank in that stat among all ranked players (1 is the best). The bar fills by percentile, so a full bar means the player beats nearly everyone.</p>
         <div class="pd__stats" id="pd-stats"></div>
       </div>
       <div class="pd__nav">
@@ -2134,6 +2302,330 @@
     const dialog = $('player-dialog');
     const panel = $('pd-panel');
 
+    /* ─── Recent form and consistency (player pop-up) ─── */
+    const FORM_METRICS = {
+      FP: { key: 'fp', label: 'fantasy points' },
+      PTS: { key: 'pts', label: 'points' },
+      REB: { key: 'reb', label: 'rebounds' },
+      AST: { key: 'ast', label: 'assists' }
+    };
+    const FORM_GAMES = 10;
+    const HOT_RATIO = 1.1;
+    const COLD_RATIO = 0.9;
+    const formState = { metric: null, token: 0, logs: new Map(), inflight: new Map(), games: null, chart: null, grow: 1, growRun: 0 };
+
+    // linear interpolation between neighbouring games, p from 0 to 1
+    function percentileOf(sorted, p) {
+      const index = (sorted.length - 1) * p;
+      const low = Math.floor(index);
+      const high = Math.ceil(index);
+      return sorted[low] + (sorted[high] - sorted[low]) * (index - low);
+    }
+
+    function formStats(values) {
+      const n = values.length;
+      const avg = values.reduce((sum, v) => sum + v, 0) / n;
+      const std = Math.sqrt(values.reduce((sum, v) => sum + (v - avg) ** 2, 0) / n);
+      const sorted = values.slice().sort((a, b) => a - b);
+      return {
+        n, avg, std,
+        cv: avg ? std / avg : 0,
+        min: sorted[0],
+        max: sorted[n - 1],
+        floor: percentileOf(sorted, 0.2),
+        ceiling: percentileOf(sorted, 0.8)
+      };
+    }
+
+    // rule of thumb for fantasy points per game: a swing under a quarter of the average is steady
+    function volatilityLabel(cv) {
+      if (cv < 0.25) return ['Steady', 'steady'];
+      if (cv < 0.38) return ['Average swing', ''];
+      return ['Volatile', ''];
+    }
+
+    function destroyFormChart() {
+      formState.growRun += 1;
+      formState.grow = 1;
+      if (formState.chart) {
+        formState.chart.destroy();
+        formState.chart = null;
+      }
+    }
+
+    // Bars grow up from the baseline. Chart.js's own animator left the chart empty here, so this scales the
+    // bar dataset at draw time (progress is formState.grow, 0 to 1) and growBars() drives it from a timer.
+    const GROW_MS = 600;
+    const barGrowPlugin = {
+      id: 'barGrow',
+      beforeDatasetDraw(chart, args) {
+        if (args.index !== 0 || formState.grow >= 1) return;
+        const base = chart.scales.y.getPixelForValue(0);
+        chart.ctx.save();
+        chart.ctx.translate(0, base);
+        chart.ctx.scale(1, Math.max(formState.grow, 0.001));
+        chart.ctx.translate(0, -base);
+      },
+      afterDatasetDraw(chart, args) {
+        if (args.index !== 0 || formState.grow >= 1) return;
+        chart.ctx.restore();
+      }
+    };
+
+    function growBars() {
+      const chart = formState.chart;
+      if (!chart) return;
+      const run = ++formState.growRun;
+      const alive = () => run === formState.growRun && formState.chart === chart && chart.ctx;
+      const finish = () => {
+        if (run !== formState.growRun) return;
+        formState.grow = 1;
+        if (alive()) chart.draw();
+      };
+
+      if (reduced || document.hidden) {
+        finish();
+        return;
+      }
+
+      formState.grow = 0;
+      chart.draw();
+      const start = performance.now();
+      const frame = now => {
+        if (!alive()) return;
+        const t = Math.min(1, Math.max(0, (now - start) / GROW_MS));
+        formState.grow = 1 - Math.pow(1 - t, 3);
+        chart.draw();
+        if (t < 1) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+      // safety net: whatever the browser does with animation frames, the bars end at full height
+      setTimeout(finish, GROW_MS + 250);
+    }
+
+    function shortDate(iso) {
+      const d = new Date(iso);
+      return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+
+    function setFormNote(text) {
+      $('pd-form-note').textContent = text;
+    }
+
+    function renderConsistency(stats, metric) {
+      const el = $('pd-consistency');
+      if (stats.n < 3) {
+        el.innerHTML = '';
+        return;
+      }
+      const span = stats.max - stats.min || 1;
+      const pos = v => (((v - stats.min) / span) * 100).toFixed(1);
+      const fmt = v => v.toFixed(1);
+      const [label, cls] = metric === 'FP' ? volatilityLabel(stats.cv) : ['', ''];
+      const tag = label ? `<span class="form-tag${cls ? ' form-tag--' + cls : ''}">${label}</span>` : '';
+      el.innerHTML = `<div class="cons__head">Consistency${tag}</div>
+        <div class="cons__bar" role="img" aria-label="Games range from ${fmt(stats.min)} to ${fmt(stats.max)}, typically ${fmt(stats.floor)} to ${fmt(stats.ceiling)}">
+          <span class="cons__range" style="left:${pos(stats.floor)}%;width:${(pos(stats.ceiling) - pos(stats.floor)).toFixed(1)}%"></span>
+          <span class="cons__avg" style="left:${pos(stats.avg)}%"></span>
+        </div>
+        <div class="cons__scale"><span>Low ${fmt(stats.min)}</span><span>High ${fmt(stats.max)}</span></div>
+        <dl class="cons__stats">
+          <div><dt>Floor</dt><dd>${fmt(stats.floor)}</dd></div>
+          <div><dt>Average</dt><dd>${fmt(stats.avg)}</dd></div>
+          <div><dt>Ceiling</dt><dd>${fmt(stats.ceiling)}</dd></div>
+          <div><dt>Typical swing</dt><dd>&plusmn;${fmt(stats.std)}</dd></div>
+        </dl>
+        <p class="hint">Based on ${stats.n} games this season. The player beats the floor in about 4 of 5 games and reaches the ceiling in about 1 of 5.</p>`;
+    }
+
+    function renderForm() {
+      const games = formState.games;
+      const metric = FORM_METRICS[formState.metric];
+      const tag = $('pd-form-tag');
+      document.querySelectorAll('[data-form-metric]').forEach(btn => {
+        btn.setAttribute('aria-pressed', btn.dataset.formMetric === formState.metric);
+      });
+      tag.hidden = true;
+      $('pd-form-chart').classList.remove('is-loading');
+      $('pd-consistency').classList.remove('is-loading');
+
+      if (!games || !games.length) {
+        destroyFormChart();
+        setFormNote('No games played yet this season.');
+        $('pd-form-chart').hidden = true;
+        $('pd-consistency').innerHTML = '';
+        return;
+      }
+
+      const values = games.map(g => g[metric.key]);
+      const stats = formStats(values);
+      const recent = games.slice(-FORM_GAMES);
+
+      if (games.length >= 5) {
+        const lastFive = values.slice(-5).reduce((sum, v) => sum + v, 0) / 5;
+        const ratio = stats.avg ? lastFive / stats.avg : 1;
+        const diff = lastFive - stats.avg;
+        setFormNote(`Last 5 games: ${lastFive.toFixed(1)} ${metric.label} per game, ${signed(+diff.toFixed(1))} against the season average of ${stats.avg.toFixed(1)}. The dashed line is that average.`);
+        if (ratio >= HOT_RATIO || ratio <= COLD_RATIO) {
+          tag.textContent = ratio >= HOT_RATIO ? 'Hot' : 'Cold';
+          tag.className = 'form-tag' + (ratio >= HOT_RATIO ? ' form-tag--hot' : '');
+          tag.hidden = false;
+        }
+      } else {
+        setFormNote(`Only ${games.length} games so far, so this is an early read. The dashed line is the season average of ${stats.avg.toFixed(1)}.`);
+      }
+
+      $('pd-form-chart').hidden = false;
+      const recentValues = recent.map(g => g[metric.key]);
+      const labels = recent.map(g => g.opp || shortDate(g.date));
+      const colors = recentValues.map(v => (v >= stats.avg ? COLORS.accent : COLORS.neutral));
+      // the tooltip reads these, so it stays correct after an in-place update
+      formState.recent = recent;
+      formState.metricLabel = metric.label;
+      formState.grow = (reduced || document.hidden) ? 1 : 0;
+
+      try {
+        if (formState.chart) {
+          // same player, different stat: swap the values in place; growBars() below makes the bars grow to them
+          const chart = formState.chart;
+          chart.data.labels = labels;
+          chart.data.datasets[0].label = metric.label;
+          chart.data.datasets[0].data = recentValues;
+          chart.data.datasets[0].backgroundColor = colors;
+          chart.data.datasets[1].data = recent.map(() => stats.avg);
+          chart.update('none');
+        } else {
+          chartDefaults();
+          formState.chart = new Chart($('pd-form-canvas').getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [
+                {
+                  type: 'bar',
+                  label: metric.label,
+                  data: recentValues,
+                  backgroundColor: colors,
+                  borderRadius: 3
+                },
+                {
+                  type: 'line',
+                  label: 'Season average',
+                  data: recent.map(() => stats.avg),
+                  borderColor: COLORS.ink,
+                  borderDash: [5, 4],
+                  borderWidth: 1.5,
+                  pointRadius: 0,
+                  pointHoverRadius: 0
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: false, // Chart.js's animator is off; barGrowPlugin draws the growth
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  filter: item => item.datasetIndex === 0,
+                  callbacks: {
+                    title: items => {
+                      const g = formState.recent[items[0].dataIndex];
+                      return `${shortDate(g.date)} ${g.opp || ''} ${g.result || ''}`.trim();
+                    },
+                    label: item => `${item.parsed.y} ${formState.metricLabel}`
+                  }
+                }
+              },
+              scales: axisOptions({ beginAtZero: true })
+            },
+            plugins: [barGrowPlugin]
+          });
+        }
+        growBars();
+      } catch (err) {
+        console.error(err);
+        destroyFormChart();
+        setFormNote('Could not draw the chart.');
+      }
+      renderConsistency(stats, formState.metric);
+    }
+
+    function loadGames(espnId) {
+      if (formState.logs.has(espnId)) return Promise.resolve(formState.logs.get(espnId));
+      if (formState.inflight.has(espnId)) return formState.inflight.get(espnId);
+      const request = fetch('/season/gamelog/' + encodeURIComponent(espnId))
+        .then(res => {
+          if (!res.ok) throw new Error(`Request failed (${res.status})`);
+          return res.json();
+        })
+        .then(data => {
+          formState.logs.set(espnId, data.games);
+          return data.games;
+        })
+        .finally(() => formState.inflight.delete(espnId));
+      formState.inflight.set(espnId, request);
+      return request;
+    }
+
+    // warm the cache for the players on either side, so Previous and Next do not wait on the network
+    function prefetchNeighbours() {
+      const view = state.view;
+      if (!view || view.kind !== 'season') return;
+      [-1, 1, 2, -2].forEach(offset => {
+        const neighbour = view.list[state.current + offset];
+        if (neighbour && neighbour.espn_id && !formState.logs.has(neighbour.espn_id)) {
+          loadGames(neighbour.espn_id).catch(() => {});
+        }
+      });
+    }
+
+    // only the season tracker has current game logs; the mock draft runs on last season's numbers
+    function showForm(player, view) {
+      const section = $('pd-form');
+      const token = ++formState.token;
+      destroyFormChart();
+      if (view.kind !== 'season' || !player.espn_id) {
+        section.hidden = true;
+        return;
+      }
+      section.hidden = false;
+      if (!formState.metric) formState.metric = isPoints() ? 'FP' : 'PTS';
+      formState.games = null;
+      $('pd-form-tag').hidden = true;
+      $('pd-form-chart').hidden = false;
+      $('pd-form-chart').classList.add('is-loading');
+      $('pd-consistency').innerHTML = '';
+      $('pd-consistency').classList.add('is-loading');
+      setFormNote('Loading recent games...');
+      document.querySelectorAll('[data-form-metric]').forEach(btn => {
+        btn.setAttribute('aria-pressed', btn.dataset.formMetric === formState.metric);
+      });
+
+      loadGames(player.espn_id)
+        .then(games => {
+          if (token !== formState.token) return;
+          formState.games = games;
+          renderForm();
+        })
+        .catch(err => {
+          console.error(err);
+          if (token !== formState.token) return;
+          $('pd-form-chart').classList.remove('is-loading');
+          $('pd-form-chart').hidden = true;
+          $('pd-consistency').classList.remove('is-loading');
+          setFormNote('Could not load recent games.');
+        });
+      prefetchNeighbours();
+    }
+
+    $('pd-form-metrics').addEventListener('click', e => {
+      const button = e.target.closest('[data-form-metric]');
+      if (!button) return;
+      formState.metric = button.dataset.formMetric;
+      if (formState.games) renderForm();
+    });
+
     // what the dialog shows depends on where it was opened from: the mock draft or the season tracker
     function draftView() {
       return {
@@ -2176,6 +2668,7 @@
       setPhoto($('pd-photo'), player);
       $('pd-facts').innerHTML = view.facts(player).map(([name, value]) => `<li>${name} <b>${value}</b></li>`).join('');
       $('pd-stats').innerHTML = statRowsHTML(player, view);
+      showForm(player, view);
       countUp($('pd-score'), player.adjusted_z, scoreDecimals(), 900);
       $('pd-score-label').textContent = view.scoreLabel || (isPoints() ? 'FP/G' : 'score');
 
@@ -2273,6 +2766,8 @@
 
     dialog.addEventListener('close', () => {
       document.body.classList.remove('is-locked');
+      destroyFormChart();
+      formState.token += 1;
       // opened with the mouse: closing returns focus to the card, which must not look keyboard-focused
       if (state.pointerOpen) {
         setTimeout(() => {
@@ -2852,7 +3347,10 @@
     });
 
     document.addEventListener('click', e => {
-      if (e.target.closest('[data-refresh]')) loadSeason({ refresh: true }).catch(() => {});
+      if (e.target.closest('[data-refresh]')) {
+        formState.logs.clear();
+        loadSeason({ refresh: true }).catch(() => {});
+      }
     });
 
     let minGpTimer = null;
