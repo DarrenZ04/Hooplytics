@@ -9,6 +9,7 @@ Key Features:
 - Points leagues: a Categories / Points switch re-ranks everything by average fantasy points per game (ESPN default scoring) instead of the category z-score
 - Injury-adjusted player projections from ESPN's live injury report, with a red status tag next to injured players
 - Draft simulation for customizable teams and rounds
+- Team analytics: your drafted roster next to the average player in the pool (players with 20+ games), with every category scaled so steals and blocks read as clearly as points, plus per-category z-scores and your strongest and weakest categories (punted ones are greyed out)
 - Waiver wire help: players outside the top 110 who are trending up in minutes and production over their last 3, 5 or 7 games (injured players excluded)
 - Season tracker: add your players to see their 2026-27 per-game stats and rank so far, plus a top performers list (live from ESPN, cached for 10 minutes)
 - Interactive web interface
